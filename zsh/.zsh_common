@@ -26,6 +26,30 @@ alias no-sleep="caffeinate"
 # 원인: https://github.com/anthropics/claude-code/issues/29816 / 우회 확인: issues/9403
 alias unlock-keychain="security unlock-keychain ~/Library/Keychains/login.keychain-db"
 
+# 맥북 덮개를 닫아도 실행 중인 작업 유지 (Ctrl+C로 복구)
+no-sleep-screen() {
+  # 설정 변경과 복구를 같은 sudo 세션에서 실행한다.
+  sudo /bin/sh -ec '
+    exec 9>>/var/run/no-sleep-screen.lock
+    /usr/bin/lockf -t 0 9 || {
+      echo "다른 터미널에서 no-sleep-screen이 실행 중인지 확인하세요." >&2
+      exit 1
+    }
+
+    settings=$(/usr/bin/pmset -g)
+    if echo "$settings" | /usr/bin/grep -Eq "^[[:space:]]*SleepDisabled[[:space:]]+1[[:space:]]*$"; then
+      echo "시스템 잠자기가 이미 꺼져 있습니다."
+      exit 0
+    fi
+
+    trap "/usr/bin/pmset -a disablesleep 0" EXIT
+    trap "exit" HUP INT TERM
+    /usr/bin/pmset -a disablesleep 1
+    echo "이제 덮개를 닫아도 작업이 계속됩니다. Ctrl+C로 잠자기를 복구하세요."
+    while IFS= read -r line; do :; done
+  '
+}
+
 # mac mini SSH 접속 + 로컬 포트 터널 (기본 18789): mini-tunnel [port]
 # 셸을 쓰는 동안 localhost:<port> → mini:<port> 터널이 유지되고, exit 하면 같이 닫힌다
 mini-tunnel() {
